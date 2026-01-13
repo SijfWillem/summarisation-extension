@@ -23,7 +23,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Load saved prompt
   chrome.runtime.sendMessage({ action: 'getSettings' }, (response) => {
-    promptInput.value = response.prompt;
+    if (chrome.runtime.lastError) {
+      console.error('Failed to get settings:', chrome.runtime.lastError.message);
+      return;
+    }
+    if (response && response.prompt) {
+      promptInput.value = response.prompt;
+    }
   });
 
   // Settings navigation
@@ -45,7 +51,13 @@ document.addEventListener('DOMContentLoaded', () => {
   // Restore default prompt
   restoreBtn.addEventListener('click', () => {
     chrome.runtime.sendMessage({ action: 'getDefaultPrompt' }, (response) => {
-      promptInput.value = response.prompt;
+      if (chrome.runtime.lastError) {
+        console.error('Failed to get default prompt:', chrome.runtime.lastError.message);
+        return;
+      }
+      if (response && response.prompt) {
+        promptInput.value = response.prompt;
+      }
     });
   });
 
@@ -89,10 +101,18 @@ document.addEventListener('DOMContentLoaded', () => {
           title: lastTitle
         },
         (response) => {
+          if (chrome.runtime.lastError) {
+            showError(chrome.runtime.lastError.message);
+            return;
+          }
+          if (!response) {
+            showError('No response received from background script');
+            return;
+          }
           if (response.success) {
             showResult(response.summary);
           } else {
-            showError(response.error);
+            showError(response.error || 'Unknown error occurred');
           }
         }
       );
@@ -104,11 +124,17 @@ document.addEventListener('DOMContentLoaded', () => {
   // Copy to clipboard
   copyBtn.addEventListener('click', async () => {
     const text = summaryContent.textContent;
-    await navigator.clipboard.writeText(text);
-
-    // Visual feedback
     const originalText = copyBtn.innerHTML;
-    copyBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"></path></svg> Copied!';
+
+    try {
+      await navigator.clipboard.writeText(text);
+      // Visual feedback
+      copyBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"></path></svg> Copied!';
+    } catch (error) {
+      console.error('Failed to copy to clipboard:', error);
+      copyBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"></path></svg> Failed';
+    }
+
     setTimeout(() => {
       copyBtn.innerHTML = originalText;
     }, 1500);
