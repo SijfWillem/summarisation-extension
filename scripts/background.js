@@ -35,6 +35,18 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return true; // Keep channel open for async response
   }
 
+  if (request.action === 'summarizeStream') {
+    handleSummarizeStream(request.content, request.title, request.tabId)
+      .catch(error => {
+        chrome.runtime.sendMessage({
+          action: 'streamError',
+          error: error.message
+        });
+      });
+    sendResponse({ started: true });
+    return false; // Response sent synchronously
+  }
+
   if (request.action === 'getSettings') {
     chrome.storage.local.get(['prompt', 'model'], (result) => {
       sendResponse({
@@ -120,7 +132,83 @@ async function handleSummarize(content, title) {
   }
 }
 
+async function handleSummarizeStream(content, title, tabId) {
+  const settings = await chrome.storage.local.get(['prompt', 'model']);
+  const promptTemplate = settings.prompt || CONFIG.DEFAULT_PROMPT;
+  const model = settings.model || CONFIG.DEFAULT_MODEL;
+
+  let truncatedContent = content;
+  if (content.length > CONFIG.MAX_CONTENT_LENGTH) {
+    truncatedContent = content.substring(0, CONFIG.MAX_CONTENT_LENGTH) + '\n\n[Content truncated...]';
+  }
+
+  const prompt = promptTemplate.replace('{content}', truncatedContent);
+
+  // Health check
+  try {
+    const healthCheck = await fetch(CONFIG.OLLAMA_HEALTH_URL);
+    if (!healthCheck.ok) throw new Error('Ollama is not responding');
+  } catch (e) {
+    throw new Error('Ollama is not running. Please start Ollama and try again.');
+  }
+
+  // Streaming request
+  const response = await fetch(CONFIG.OLLAMA_API, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: model,
+      prompt: prompt,
+      stream: true
+    })
+  });
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    if (errorData.error && errorData.error.includes('not found')) {
+      throw new Error(`Model "${model}" not installed. Run: ollama pull ${model}`);
+    }
+    throw new Error('Failed to generate summary');
+  }
+
+  // Read NDJSON stream
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let fullResponse = '';
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+
+    const chunk = decoder.decode(value, { stream: true });
+    const lines = chunk.split('\n').filter(line => line.trim());
+
+    for (const line of lines) {
+      try {
+        const data = JSON.parse(line);
+        if (data.response) {
+          fullResponse += data.response;
+          // Send chunk to popup
+          chrome.runtime.sendMessage({
+            action: 'streamChunk',
+            chunk: data.response,
+            done: data.done || false
+          });
+        }
+      } catch (e) {
+        // Skip malformed JSON lines
+      }
+    }
+  }
+
+  // Send completion
+  chrome.runtime.sendMessage({
+    action: 'streamComplete',
+    summary: fullResponse
+  });
+}
+
 // Export for testing (no-op in browser)
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { handleSummarize, CONFIG };
+  module.exports = { handleSummarize, handleSummarizeStream, CONFIG };
 }
