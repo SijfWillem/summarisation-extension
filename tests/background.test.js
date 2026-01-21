@@ -87,3 +87,75 @@ describe('background.js message handlers', () => {
     });
   });
 });
+
+describe('handleSummarize', () => {
+  beforeEach(() => {
+    // Mock successful health check
+    global.fetch.mockImplementation((url) => {
+      if (url.includes('/api/tags')) {
+        return Promise.resolve({ ok: true });
+      }
+      if (url.includes('/api/generate')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ response: 'Test summary' })
+        });
+      }
+      return Promise.reject(new Error('Unknown URL'));
+    });
+
+    // Set up storage with defaults
+    chrome.storage.local.get.mockImplementation((keys, callback) => {
+      if (callback) {
+        callback({
+          prompt: CONFIG.DEFAULT_PROMPT,
+          model: CONFIG.DEFAULT_MODEL
+        });
+      }
+      return Promise.resolve({
+        prompt: CONFIG.DEFAULT_PROMPT,
+        model: CONFIG.DEFAULT_MODEL
+      });
+    });
+  });
+
+  test('returns summary on success', async () => {
+    jest.resetModules();
+    const { handleSummarize } = require('../scripts/background.js');
+
+    const result = await handleSummarize('Test content', 'Test title');
+
+    expect(result.success).toBe(true);
+    expect(result.summary).toBe('Test summary');
+  });
+
+  test('throws when Ollama is not running', async () => {
+    global.fetch.mockImplementation((url) => {
+      if (url.includes('/api/tags')) {
+        return Promise.reject(new Error('Connection refused'));
+      }
+      return Promise.resolve({ ok: true });
+    });
+
+    jest.resetModules();
+    const { handleSummarize } = require('../scripts/background.js');
+
+    await expect(handleSummarize('Test', 'Title')).rejects.toThrow(
+      'Ollama is not running'
+    );
+  });
+
+  test('truncates content exceeding max length', async () => {
+    jest.resetModules();
+    const { handleSummarize, CONFIG } = require('../scripts/background.js');
+
+    const longContent = 'a'.repeat(CONFIG.MAX_CONTENT_LENGTH + 1000);
+
+    await handleSummarize(longContent, 'Title');
+
+    // Check that fetch was called with truncated content
+    const fetchCall = global.fetch.mock.calls.find(c => c[0].includes('/api/generate'));
+    const body = JSON.parse(fetchCall[1].body);
+    expect(body.prompt).toContain('[Content truncated...]');
+  });
+});
