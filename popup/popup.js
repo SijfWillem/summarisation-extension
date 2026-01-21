@@ -67,13 +67,12 @@ document.addEventListener('DOMContentLoaded', () => {
   retryBtn.addEventListener('click', () => summarize());
 
   async function summarize() {
-    showLoading();
+    showLoading('Extracting content...');
+    summaryContent.textContent = '';
 
     try {
-      // Get current tab
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 
-      // Inject Readability and content script
       await chrome.scripting.executeScript({
         target: { tabId: tab.id },
         files: ['lib/Readability.js']
@@ -90,35 +89,53 @@ document.addEventListener('DOMContentLoaded', () => {
         throw new Error('Could not extract content from this page');
       }
 
+      if (extracted.content.length < 100) {
+        throw new Error('Page has too little content to summarize');
+      }
+
       lastContent = extracted.content;
       lastTitle = extracted.title;
 
-      // Send to background for summarization
-      chrome.runtime.sendMessage(
-        {
-          action: 'summarize',
-          content: lastContent,
-          title: lastTitle
-        },
-        (response) => {
-          if (chrome.runtime.lastError) {
-            showError(chrome.runtime.lastError.message);
-            return;
-          }
-          if (!response) {
-            showError('No response received from background script');
-            return;
-          }
-          if (response.success) {
-            showResult(response.summary);
-          } else {
-            showError(response.error || 'Unknown error occurred');
-          }
-        }
-      );
+      showLoading('Connecting to Ollama...');
+
+      // Start streaming
+      chrome.runtime.sendMessage({
+        action: 'summarizeStream',
+        content: lastContent,
+        title: lastTitle
+      });
+
+      showLoading('Generating summary...');
+      showStreamingResult();
+
     } catch (error) {
       showError(error.message);
     }
+  }
+
+  // Listen for streaming messages
+  chrome.runtime.onMessage.addListener((message) => {
+    if (message.action === 'streamChunk') {
+      appendChunk(message.chunk);
+    } else if (message.action === 'streamComplete') {
+      hideTypingCursor();
+    } else if (message.action === 'streamError') {
+      showError(message.error);
+    }
+  });
+
+  function showStreamingResult() {
+    loadingEl.classList.add('hidden');
+    resultEl.classList.remove('hidden');
+    document.getElementById('typing-cursor').classList.remove('hidden');
+  }
+
+  function appendChunk(chunk) {
+    summaryContent.textContent += chunk;
+  }
+
+  function hideTypingCursor() {
+    document.getElementById('typing-cursor').classList.add('hidden');
   }
 
   // Copy to clipboard
@@ -141,11 +158,12 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // UI State helpers
-  function showLoading() {
+  function showLoading(status = 'Summarizing...') {
     summarizeBtn.classList.add('hidden');
     loadingEl.classList.remove('hidden');
     resultEl.classList.add('hidden');
     errorEl.classList.add('hidden');
+    document.getElementById('loading-status').textContent = status;
   }
 
   function showResult(summary) {

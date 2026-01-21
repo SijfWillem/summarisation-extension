@@ -144,6 +144,11 @@ h2 {
   color: #666;
 }
 
+#loading-status {
+  color: #6b7280;
+  font-size: 0.875rem;
+}
+
 /* Result */
 #result {
   margin-top: 16px;
@@ -159,6 +164,21 @@ h2 {
   overflow-y: auto;
   line-height: 1.5;
   white-space: pre-wrap;
+}
+
+#typing-cursor {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  background-color: #2563eb;
+  margin-left: 2px;
+  animation: blink 0.8s infinite;
+  vertical-align: text-bottom;
+}
+
+@keyframes blink {
+  0%, 50% { opacity: 1; }
+  51%, 100% { opacity: 0; }
 }
 
 .actions {
