@@ -190,10 +190,41 @@ document.addEventListener('DOMContentLoaded', () => {
     summaryContent.textContent = summary;
   }
 
+  function formatError(message) {
+    // Add actionable hints for common errors
+    if (message.includes('not running')) {
+      return {
+        message: 'Ollama is not running',
+        hint: 'Run this command in your terminal:',
+        command: 'ollama serve'
+      };
+    }
+    if (message.includes('not installed')) {
+      const modelMatch = message.match(/Run: (.+)/);
+      return {
+        message: 'Model not installed',
+        hint: 'Run this command to install:',
+        command: modelMatch ? modelMatch[1] : 'ollama pull llama3.2:3b'
+      };
+    }
+    return { message, hint: null, command: null };
+  }
+
   function showError(message) {
     loadingEl.classList.add('hidden');
     summarizeBtn.classList.remove('hidden');
     errorEl.classList.remove('hidden');
-    errorMessage.textContent = message;
+
+    const formatted = formatError(message);
+
+    let html = `<p class="error-text">${formatted.message}</p>`;
+    if (formatted.hint && formatted.command) {
+      html += `
+        <p class="error-hint">${formatted.hint}</p>
+        <code class="error-command">${formatted.command}</code>
+      `;
+    }
+
+    errorMessage.innerHTML = html;
   }
 });

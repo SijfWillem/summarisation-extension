@@ -200,6 +200,28 @@ h2 {
   margin-bottom: 8px;
 }
 
+.error-text {
+  color: #dc2626;
+  margin: 0 0 8px 0;
+}
+
+.error-hint {
+  color: #6b7280;
+  font-size: 0.75rem;
+  margin: 0 0 4px 0;
+}
+
+.error-command {
+  display: block;
+  background: #f3f4f6;
+  padding: 8px 12px;
+  border-radius: 4px;
+  font-family: monospace;
+  font-size: 0.75rem;
+  user-select: all;
+  cursor: pointer;
+}
+
 /* Settings */
 .settings-header {
   display: flex;
