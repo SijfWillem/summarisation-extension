@@ -119,3 +119,8 @@ async function handleSummarize(content, title) {
     throw new Error('Failed to connect to Ollama. Is it running?');
   }
 }
+
+// Export for testing (no-op in browser)
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { handleSummarize, CONFIG };
+}

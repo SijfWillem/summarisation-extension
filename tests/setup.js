@@ -1,5 +1,5 @@
 // Jest setup - Chrome API mocks
-const chrome = require('jest-chrome');
+const { chrome } = require('jest-chrome');
 
 // Assign chrome to global
 Object.assign(global, { chrome });
@@ -37,8 +37,7 @@ global.resetMockStorage = () => {
   Object.keys(mockStorage).forEach(key => delete mockStorage[key]);
 };
 
-// Mock chrome.runtime.lastError
-chrome.runtime.lastError = null;
+// Note: chrome.runtime.lastError is managed by jest-chrome
 
 // Mock fetch globally
 global.fetch = jest.fn();
