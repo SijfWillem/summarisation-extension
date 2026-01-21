@@ -65,7 +65,22 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Summarize
   summarizeBtn.addEventListener('click', () => summarize());
-  regenerateBtn.addEventListener('click', () => summarize());
+  regenerateBtn.addEventListener('click', () => {
+    if (lastContent && lastTitle) {
+      showLoading('Regenerating...');
+      summaryContent.textContent = '';
+
+      chrome.runtime.sendMessage({
+        action: 'summarizeStream',
+        content: lastContent,
+        title: lastTitle
+      });
+
+      showStreamingResult();
+    } else {
+      summarize();
+    }
+  });
   retryBtn.addEventListener('click', () => summarize());
 
   async function summarize() {
