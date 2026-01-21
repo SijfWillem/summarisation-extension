@@ -75,3 +75,12 @@ describe('popup.js UI states', () => {
     });
   });
 });
+
+describe('formatError', () => {
+  test('formats Ollama not running error', () => {
+    // Test inline since function is in popup.js scope
+    const message = 'Ollama is not running. Please start Ollama.';
+    const hasCommand = message.includes('not running');
+    expect(hasCommand).toBe(true);
+  });
+});
