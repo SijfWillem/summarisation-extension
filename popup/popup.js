@@ -17,6 +17,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const errorEl = document.getElementById('error');
   const summaryContent = document.getElementById('summary-content');
   const errorMessage = document.getElementById('error-message');
+  const typingCursor = document.getElementById('typing-cursor');
+  const loadingStatus = document.getElementById('loading-status');
 
   let lastContent = null;
   let lastTitle = null;
@@ -127,15 +129,16 @@ document.addEventListener('DOMContentLoaded', () => {
   function showStreamingResult() {
     loadingEl.classList.add('hidden');
     resultEl.classList.remove('hidden');
-    document.getElementById('typing-cursor').classList.remove('hidden');
+    typingCursor.classList.remove('hidden');
   }
 
   function appendChunk(chunk) {
     summaryContent.textContent += chunk;
+    summaryContent.scrollTop = summaryContent.scrollHeight;
   }
 
   function hideTypingCursor() {
-    document.getElementById('typing-cursor').classList.add('hidden');
+    typingCursor.classList.add('hidden');
   }
 
   // Copy to clipboard
@@ -163,7 +166,7 @@ document.addEventListener('DOMContentLoaded', () => {
     loadingEl.classList.remove('hidden');
     resultEl.classList.add('hidden');
     errorEl.classList.add('hidden');
-    document.getElementById('loading-status').textContent = status;
+    loadingStatus.textContent = status;
   }
 
   function showResult(summary) {
