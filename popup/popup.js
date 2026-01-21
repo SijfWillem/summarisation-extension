@@ -84,6 +84,8 @@ document.addEventListener('DOMContentLoaded', () => {
   retryBtn.addEventListener('click', () => summarize());
 
   async function summarize() {
+    // Prevent double-clicks
+    summarizeBtn.disabled = true;
     showLoading('Extracting content...');
     summaryContent.textContent = '';
 
@@ -213,6 +215,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function showError(message) {
     loadingEl.classList.add('hidden');
     summarizeBtn.classList.remove('hidden');
+    summarizeBtn.disabled = false;  // Re-enable button
     errorEl.classList.remove('hidden');
 
     const formatted = formatError(message);
