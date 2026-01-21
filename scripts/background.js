@@ -1,22 +1,27 @@
 // Background service worker - handles Ollama API calls and settings
 
-const DEFAULT_PROMPT = `Summarize the following content in 3-5 concise bullet points.
+// Import config (works in service worker context)
+const CONFIG = {
+  OLLAMA_API: 'http://localhost:11434/api/generate',
+  OLLAMA_HEALTH_URL: 'http://localhost:11434/api/tags',
+  DEFAULT_MODEL: 'llama3.2:3b',
+  MAX_CONTENT_LENGTH: 15000,
+  REQUEST_TIMEOUT_MS: 60000,
+  MIN_CONTENT_LENGTH: 100,
+  DEFAULT_PROMPT: `Summarize the following content in 3-5 concise bullet points.
 Focus on key takeaways and actionable insights:
 
-{content}`;
-
-const DEFAULT_MODEL = 'llama3.2:3b';
-const OLLAMA_API = 'http://localhost:11434/api/generate';
-const MAX_CONTENT_LENGTH = 15000; // ~4000 words
+{content}`
+};
 
 // Initialize default settings
 chrome.runtime.onInstalled.addListener(() => {
   chrome.storage.local.get(['prompt', 'model'], (result) => {
     if (!result.prompt) {
-      chrome.storage.local.set({ prompt: DEFAULT_PROMPT });
+      chrome.storage.local.set({ prompt: CONFIG.DEFAULT_PROMPT });
     }
     if (!result.model) {
-      chrome.storage.local.set({ model: DEFAULT_MODEL });
+      chrome.storage.local.set({ model: CONFIG.DEFAULT_MODEL });
     }
   });
 });
@@ -33,8 +38,8 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === 'getSettings') {
     chrome.storage.local.get(['prompt', 'model'], (result) => {
       sendResponse({
-        prompt: result.prompt || DEFAULT_PROMPT,
-        model: result.model || DEFAULT_MODEL
+        prompt: result.prompt || CONFIG.DEFAULT_PROMPT,
+        model: result.model || CONFIG.DEFAULT_MODEL
       });
     });
     return true;
@@ -48,7 +53,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   }
 
   if (request.action === 'getDefaultPrompt') {
-    sendResponse({ prompt: DEFAULT_PROMPT });
+    sendResponse({ prompt: CONFIG.DEFAULT_PROMPT });
     return false;
   }
 });
@@ -56,13 +61,13 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 async function handleSummarize(content, title) {
   // Get settings
   const settings = await chrome.storage.local.get(['prompt', 'model']);
-  const promptTemplate = settings.prompt || DEFAULT_PROMPT;
-  const model = settings.model || DEFAULT_MODEL;
+  const promptTemplate = settings.prompt || CONFIG.DEFAULT_PROMPT;
+  const model = settings.model || CONFIG.DEFAULT_MODEL;
 
   // Truncate content if too long
   let truncatedContent = content;
-  if (content.length > MAX_CONTENT_LENGTH) {
-    truncatedContent = content.substring(0, MAX_CONTENT_LENGTH) + '\n\n[Content truncated...]';
+  if (content.length > CONFIG.MAX_CONTENT_LENGTH) {
+    truncatedContent = content.substring(0, CONFIG.MAX_CONTENT_LENGTH) + '\n\n[Content truncated...]';
   }
 
   // Build prompt
@@ -70,7 +75,7 @@ async function handleSummarize(content, title) {
 
   // Check if Ollama is running
   try {
-    const healthCheck = await fetch('http://localhost:11434/api/tags', {
+    const healthCheck = await fetch(CONFIG.OLLAMA_HEALTH_URL, {
       method: 'GET'
     });
     if (!healthCheck.ok) {
@@ -82,7 +87,7 @@ async function handleSummarize(content, title) {
 
   // Call Ollama API
   try {
-    const response = await fetch(OLLAMA_API, {
+    const response = await fetch(CONFIG.OLLAMA_API, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'
