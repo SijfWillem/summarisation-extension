@@ -36,7 +36,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   }
 
   if (request.action === 'summarizeStream') {
-    handleSummarizeStream(request.content, request.title, request.tabId)
+    handleSummarizeStream(request.content, request.title)
       .catch(error => {
         chrome.runtime.sendMessage({
           action: 'streamError',
@@ -132,7 +132,7 @@ async function handleSummarize(content, title) {
   }
 }
 
-async function handleSummarizeStream(content, title, tabId) {
+async function handleSummarizeStream(content, title) {
   const settings = await chrome.storage.local.get(['prompt', 'model']);
   const promptTemplate = settings.prompt || CONFIG.DEFAULT_PROMPT;
   const model = settings.model || CONFIG.DEFAULT_MODEL;
@@ -175,20 +175,22 @@ async function handleSummarizeStream(content, title, tabId) {
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let fullResponse = '';
+  let buffer = '';
 
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
 
-    const chunk = decoder.decode(value, { stream: true });
-    const lines = chunk.split('\n').filter(line => line.trim());
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop(); // Keep incomplete line in buffer
 
     for (const line of lines) {
+      if (!line.trim()) continue;
       try {
         const data = JSON.parse(line);
         if (data.response) {
           fullResponse += data.response;
-          // Send chunk to popup
           chrome.runtime.sendMessage({
             action: 'streamChunk',
             chunk: data.response,
@@ -196,8 +198,25 @@ async function handleSummarizeStream(content, title, tabId) {
           });
         }
       } catch (e) {
-        // Skip malformed JSON lines
+        console.debug('Skipped malformed NDJSON line:', line);
       }
+    }
+  }
+
+  // Process any remaining buffer
+  if (buffer.trim()) {
+    try {
+      const data = JSON.parse(buffer);
+      if (data.response) {
+        fullResponse += data.response;
+        chrome.runtime.sendMessage({
+          action: 'streamChunk',
+          chunk: data.response,
+          done: data.done || false
+        });
+      }
+    } catch (e) {
+      console.debug('Skipped final buffer:', buffer);
     }
   }
 
